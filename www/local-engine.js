@@ -338,6 +338,92 @@
     return [404, { error: "Not found" }];
   }
 
+  // ---------- data for the OD screen (od.js) ----------
+  window.laudeaSignedIn = function () { return !!session; };
+  window.laudeaOdData = async function () {
+    if (!session) throw new Error("Please log in first.");
+    var r = session.rollNumber;
+    var wanted = {
+      summary: ["sis/attendance/" + r, "sis/Attendance/" + r],
+      absent: ["sis/attendance/absent/" + r, "sis/Attendance/absent/" + r],
+      exemptions: ["sis/remote/exemptions/" + r],
+      subjects: ["sis/attendance/subject/wise/record/" + r]
+    };
+    var out = { errors: {} };
+    await Promise.all(Object.keys(wanted).map(async function (name) {
+      try {
+        var data = await authed(wanted[name]);
+        // The subject-wise reply wraps its content in "data".
+        out[name] = name === "subjects" && data && data.data ? data.data : data;
+      } catch (err) {
+        out[name] = null;
+        out.errors[name] = err.message;
+      }
+    }));
+    if (out.exemptions && !Array.isArray(out.exemptions)) out.exemptions = null;
+    if (out.absent && !Array.isArray(out.absent)) out.absent = null;
+    return out;
+  };
+
+  // ---------- apply for OD / exemption (same requests as the SIS web page) ----------
+  window.laudeaOdForm = async function () {
+    if (!session) throw new Error("Please log in first.");
+    var r = session.rollNumber;
+    var types = await authed(["sis/remote/exemption/types/" + r]);
+    var sessions = [];
+    try { sessions = await authed(["sis/remote/exemption/sessions/" + r]); } catch (e) { /* only needed for Session category */ }
+    return { types: Array.isArray(types) ? types : [], sessions: Array.isArray(sessions) ? sessions : [] };
+  };
+
+  function serverMessage(res) {
+    try { var d = res.json(); if (d && d.message) return d.message; } catch (e) { /* not JSON */ }
+    return "School server replied " + res.status;
+  }
+
+  // PDF goes to the school's file store first; the application only carries its path.
+  async function uploadProof(file) {
+    var r = session.rollNumber;
+    var student = await authed(["sis/students/" + r]);
+    var query = form({ fileName: (student.rollNumber || r) + "_" + file.name, batchYear: student.batchYear || "", type: "certificate" });
+    var target = await authed(["sis/students/uploadUrl?" + query]);
+    if (!target || !target.signedUrl) throw new Error("School did not give an upload address.");
+    var res = await plugin("CapacitorHttp").request({
+      method: "PUT",
+      url: target.signedUrl,
+      headers: { "Content-Type": "application/pdf" },
+      data: file.base64,
+      dataType: "file",
+      connectTimeout: 60000,
+      readTimeout: 60000
+    });
+    if (res.status < 200 || res.status >= 300) throw new Error("PDF upload failed (" + res.status + ").");
+    return { url: target.filePath, contentType: "application/pdf", originalName: file.name };
+  }
+
+  window.laudeaApplyOd = async function (application) {
+    if (!session) throw new Error("Please log in first.");
+    var data = {
+      exemption: application.exemption,
+      date: application.date,
+      sessions: application.sessions,
+      reason: application.reason,
+      rollNumber: session.rollNumber.toUpperCase()
+    };
+    if (application.file) data.attachment = await uploadProof(application.file);
+    // Make sure the token is good first, then send once. Never resend by itself.
+    await authed(["sis/students/" + session.rollNumber]);
+    var res;
+    try {
+      res = await http("POST", SIS_BASE + "/sis/remote/exemption/", {
+        headers: Object.assign({}, SIS_HEADERS, { Authorization: "Bearer " + session.accessToken, "Content-Type": "application/json" }),
+        body: JSON.stringify({ data: data })
+      });
+    } catch (e) {
+      throw new Error("Connection dropped while sending. Check your OD list before trying again.");
+    }
+    if (!res.ok) throw new Error(serverMessage(res));
+  };
+
   var realFetch = window.fetch.bind(window);
   window.fetch = async function (input, init) {
     var url = typeof input === "string" ? input : input && input.url;
