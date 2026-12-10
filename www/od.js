@@ -50,6 +50,113 @@
       });
   }
 
+  // Per subject: attendance without OD and with OD.
+  // Uses the school's own subject figures; if it sends none, counts the present/absent records.
+  function subjectRows(data) {
+    var used = data.exemptions ? match(data.exemptions, data.absent) : [];
+    var pending = {}, applied = {};
+    used.forEach(function (r) {
+      r.hours.forEach(function (h) {
+        applied[h.course] = (applied[h.course] || 0) + 1;
+        if (r.raw.status === "NV" || r.raw.status === "PV") pending[h.course] = (pending[h.course] || 0) + 1;
+      });
+    });
+    function pct(a, b) { return b ? Math.round((a / b) * 10000) / 100 : null; }
+
+    var school = data.subjects && data.subjects.attendanceDetails;
+    var fromSchool = [];
+    if (school && school.length) {
+      fromSchool = school.map(function (item) {
+        var h = item.hours || {}, p = item.percentage || {}, c = item.course || {};
+        var present = num(h.present) || 0, od = num(h.exemption) || 0, total = num(h.total) || 0, wait = pending[c.code] || 0;
+        return {
+          code: c.code || "", title: c.title || c.code || "?", present: present, od: od, total: total,
+          without: num(p.present) !== null ? num(p.present) : pct(present, total),
+          withOd: num(p.exemption) !== null ? num(p.exemption) : pct(present + od, total),
+          pending: wait, withPending: wait ? pct(Math.min(total, present + od + wait), total) : null,
+          source: "school"
+        };
+      });
+    }
+
+    var by = {};
+    function add(list, key) {
+      (list || []).forEach(function (rec) {
+        (rec.sessions || []).forEach(function (s) {
+          var code = s.courseCode || s.courseTitle;
+          if (!code) return;
+          by[code] = by[code] || { code: code, title: s.courseTitle || code, present: 0, absent: 0 };
+          by[code][key]++;
+        });
+      });
+    }
+    add(data.present, "present");
+    add(data.absent, "absent");
+    var known = fromSchool.map(function (r) { return r.code; });
+    return fromSchool.concat(Object.keys(by).filter(function (code) { return known.indexOf(code) < 0; }).map(function (code) {
+      var s = by[code], total = s.present + s.absent, od = Math.min(s.absent, applied[code] || 0);
+      return {
+        code: code, title: s.title, present: s.present, od: od, total: total,
+        without: pct(s.present, total), withOd: pct(s.present + od, total),
+        pending: pending[code] || 0, withPending: null, source: "app"
+      };
+    }));
+  }
+
+  function twoNumbers(r) {
+    var wrap = el("div", "margin-top:8px");
+    var row = el("div", "display:flex;gap:8px");
+    [["Without OD", r.without], ["With OD", r.withOd]].forEach(function (x) {
+      var box = el("div", "flex:1;background:#0b0f19;border:1px solid #263247;border-radius:10px;padding:8px;text-align:center");
+      box.appendChild(el("div", "font-size:22px;font-weight:900;color:" + (x[1] === null ? "#94a3b8" : x[1] >= 75 ? "#34d399" : "#fb7185"), x[1] === null ? "-" : x[1] + "%"));
+      box.appendChild(el("div", "font-size:11px;color:#94a3b8", x[0]));
+      row.appendChild(box);
+    });
+    wrap.appendChild(row);
+    wrap.appendChild(el("div", DIM, "Present " + r.present + " + OD " + r.od + " of " + r.total + " h" +
+      (r.withPending !== null ? ". If pending OD (" + r.pending + " h) is approved: " + r.withPending + "%" : "") +
+      (r.source === "app" ? ". Counted by app (OD includes pending)." : "")));
+    return wrap;
+  }
+
+  function subjectSection(data) {
+    var sub = el("div", CARD);
+    sub.appendChild(el("div", "font-weight:800;margin-bottom:6px", "Each subject: without OD / with OD"));
+    var rows = subjectRows(data);
+    if (!rows.length) sub.appendChild(el("div", DIM, data.errors.subjects ? "School did not send subject figures: " + data.errors.subjects : "No subject records yet."));
+    rows.forEach(function (r) {
+      var item = el("div", "padding:10px 0;border-top:1px solid #263247");
+      item.appendChild(el("div", "font-weight:700", (r.code && r.code !== r.title ? r.code + " " : "") + r.title));
+      item.appendChild(twoNumbers(r));
+      sub.appendChild(item);
+    });
+    return sub;
+  }
+
+  // Add the two numbers to each subject card on the main screen.
+  var cache = null, cachedAt = 0, loading = false;
+  function decorate() {
+    var cards = document.querySelectorAll("#root article");
+    if (!cards.length) return;
+    if (!cache || Date.now() - cachedAt > 5 * 60 * 1000) {
+      if (loading || Date.now() - cachedAt < 30000) return;
+      loading = true;
+      window.laudeaOdData().then(function (d) { cache = d; cachedAt = Date.now(); loading = false; decorate(); },
+        function () { cachedAt = Date.now(); loading = false; });
+      return;
+    }
+    var rows = subjectRows(cache);
+    Array.prototype.forEach.call(cards, function (card) {
+      if (card.querySelector(".od-line")) return;
+      var words = " " + card.innerText.toUpperCase().replace(/[^A-Z0-9]+/g, " ") + " ";
+      var found = rows.filter(function (r) { return r.code && words.indexOf(" " + r.code.toUpperCase().replace(/[^A-Z0-9]+/g, " ") + " ") >= 0; })[0];
+      if (!found) return;
+      var line = twoNumbers(found);
+      line.className = "od-line";
+      card.appendChild(line);
+    });
+  }
+
   function verdict(attended, entered) {
     var pct = (attended / entered) * 100;
     if (pct >= 75) {
@@ -72,6 +179,8 @@
     body.textContent = "";
     var s = data.summary || {};
     var entered = num(s.enteredTillDate), present = num(s.presentCountTillDate), withEx = num(s.presentWithExemptionCountTillDate);
+
+    body.appendChild(subjectSection(data));
 
     var official = section(body, "School's numbers");
     [["Without OD", s.netPresentPercentageTillDate, present], ["With OD / exemption", s.netPresentExcemptionPercentage, withEx]].forEach(function (r) {
@@ -127,17 +236,6 @@
       list.appendChild(row);
     });
     update();
-
-    var subjects = data.subjects && data.subjects.attendanceDetails;
-    var sub = section(body, "Subject wise (school's numbers)");
-    if (!subjects || !subjects.length) sub.appendChild(el("div", DIM, data.errors.subjects ? "Could not load: " + data.errors.subjects : "No subject records yet."));
-    (subjects || []).forEach(function (item) {
-      var h = item.hours || {}, p = item.percentage || {};
-      var row = el("div", "padding:8px 0;border-top:1px solid #263247");
-      row.appendChild(el("div", "font-weight:700", ((item.course && item.course.code) || "") + " " + ((item.course && item.course.title) || "")));
-      row.appendChild(el("div", DIM, "Present " + (h.present || 0) + " / " + (h.total || 0) + " h = " + (p.present || 0) + "%  |  OD " + (h.exemption || 0) + " h, with OD " + (p.exemption || 0) + "%"));
-      sub.appendChild(row);
-    });
 
     var where = section(body, "Where your data lives");
     [
@@ -297,7 +395,9 @@
     async function load() {
       body.textContent = "Loading from college SIS...";
       try {
-        render(body, await window.laudeaOdData());
+        cache = await window.laudeaOdData();
+        cachedAt = Date.now();
+        render(body, cache);
         var card = el("div", CARD);
         var start = el("button", PRIMARY, "Apply OD / exemption");
         start.type = "button";
@@ -315,7 +415,8 @@
     function check() {
       var signedIn = window.laudeaSignedIn && window.laudeaSignedIn() && !document.querySelector('input[type="password"]');
       open.style.display = signedIn ? "block" : "none";
-      if (!signedIn) panel.style.display = "none";
+      if (!signedIn) { panel.style.display = "none"; cache = null; cachedAt = 0; return; }
+      decorate();
     }
     new MutationObserver(function () { setTimeout(check, 100); }).observe(document.getElementById("root"), { childList: true, subtree: true });
     check();

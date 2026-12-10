@@ -346,6 +346,7 @@
     var wanted = {
       summary: ["sis/attendance/" + r, "sis/Attendance/" + r],
       absent: ["sis/attendance/absent/" + r, "sis/Attendance/absent/" + r],
+      present: ["sis/attendance/present/" + r, "sis/Attendance/present/" + r],
       exemptions: ["sis/remote/exemptions/" + r],
       subjects: ["sis/attendance/subject/wise/record/" + r]
     };
@@ -362,6 +363,7 @@
     }));
     if (out.exemptions && !Array.isArray(out.exemptions)) out.exemptions = null;
     if (out.absent && !Array.isArray(out.absent)) out.absent = null;
+    if (out.present && !Array.isArray(out.present)) out.present = null;
     return out;
   };
 
