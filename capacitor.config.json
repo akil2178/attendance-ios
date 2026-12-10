@@ -1,0 +1,8 @@
+{
+  "appId": "com.example.attendance",
+  "appName": "Attendance",
+  "webDir": "www",
+  "ios": {
+    "contentInset": "automatic"
+  }
+}
