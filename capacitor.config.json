@@ -2,6 +2,9 @@
   "appId": "com.example.attendance",
   "appName": "Attendance",
   "webDir": "www",
+  "server": {
+    "allowNavigation": ["attendance-1-1qds.onrender.com"]
+  },
   "ios": {
     "contentInset": "automatic"
   }
