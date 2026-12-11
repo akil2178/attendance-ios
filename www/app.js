@@ -125,7 +125,7 @@
       };
     });
     return school.concat(counted).sort(function (a, b) {
-      return (a.withOd === null ? 101 : a.withOd) - (b.withOd === null ? 101 : b.withOd);
+      return (a.without === null ? 101 : a.without) - (b.without === null ? 101 : b.without);
     });
   }
 
@@ -144,7 +144,7 @@
 
   // ---------- shared pieces ----------
   function bar(without, withOd) {
-    var el = h("div", "bar " + tone(withOd === null ? without : withOd));
+    var el = h("div", "bar " + tone(without));
     if (without !== null && withOd !== null && withOd > without) {
       var od = h("i", "od");
       od.style.left = Math.min(without, 100) + "%";
@@ -188,7 +188,7 @@
   }
 
   function ring(without, withOd) {
-    var box = h("div", "ring " + tone(withOd));
+    var box = h("div", "ring " + tone(without));
     var s = svg("svg", { viewBox: "0 0 120 120", "aria-hidden": "true" });
     function arc(cls, length, start) {
       s.appendChild(svg("circle", { class: cls, cx: 60, cy: 60, r: 50, pathLength: 100, "stroke-dasharray": length + " " + (100 - length), "stroke-dashoffset": -(start || 0) }));
@@ -199,7 +199,7 @@
     arc("base", base);
     arc("goal", 0.7, 74.65);
     box.appendChild(s);
-    box.appendChild(h("div", "mid", h("div", "pct", show(withOd)), h("div", "soft", "with OD")));
+    box.appendChild(h("div", "mid", h("div", "pct", show(without)), h("div", "soft", "without OD")));
     return box;
   }
 
@@ -228,13 +228,13 @@
 
     var top = h("div", "lift");
     if (data.summary) {
-      var value = t.withOd === null ? t.without : t.withOd;
+      var main_ = t.without === null ? t.withOd : t.without;
       var card = h("div", "sheet hero" + (introDone ? "" : " intro"),
-        ring(t.without, value),
+        ring(main_, t.withOd),
         h("div", "facts",
-          h("div", "big", advice(t.withHours, t.entered)),
-          h("div", "soft", show(t.without) + " without OD"),
-          t.entered ? h("div", "soft", t.withHours + " of " + t.entered + " hours") : null,
+          h("div", "big", advice(t.present === null ? t.withHours : t.present, t.entered)),
+          h("div", "soft", show(t.withOd) + " with OD"),
+          t.entered ? h("div", "soft", (t.present === null ? t.withHours : t.present) + " of " + t.entered + " hours present") : null,
           t.pending && t.entered ? h("div", "soft", show(pct(Math.min(t.entered, t.withHours + t.pending), t.entered)) + " if pending OD is approved") : null));
       introDone = true;
       top.appendChild(card);
@@ -247,15 +247,15 @@
 
     var rows = subjectRows();
     if (rows.length) {
-      var below = rows.filter(function (r) { return r.withOd !== null && r.withOd < 75; }).length;
+      var below = rows.filter(function (r) { return r.without !== null && r.without < 75; }).length;
       out.push(h("h2", null, below ? below + (below === 1 ? " subject" : " subjects") + " below 75%" : "All subjects are above 75%"));
       var sheet = h("div", "sheet");
       rows.forEach(function (r) {
         var d = h("details", "row",
           h("summary", null,
-            h("div", "line", h("span", "name", r.title), h("span", "pct " + tone(r.withOd), show(r.withOd))),
+            h("div", "line", h("span", "name", r.title), h("span", "pct " + tone(r.without), show(r.without))),
             bar(r.without, r.withOd),
-            h("div", "line soft", h("span", null, advice(r.present + r.od, r.total)), h("span", null, show(r.without) + " without OD"))),
+            h("div", "line soft", h("span", null, advice(r.present, r.total)), h("span", null, show(r.withOd) + " with OD"))),
           h("div", "more",
             h("div", "pair", h("span", null, "Code"), h("span", null, r.code)),
             h("div", "pair", h("span", null, "Present"), h("span", null, r.present + " of " + r.total + " h")),
