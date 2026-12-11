@@ -12,13 +12,6 @@
   var pickedDay = Math.min(Math.max(new Date().getDay() - 1, 0), 5);
   var generation = 0; // changes on logout, so late replies are dropped
   var keep = true; // "Stay logged in"
-  var PRIVACY = [
-    ["What the app uses", "Your roll number and password, and what the college sends back: attendance, OD applications, marks, timetable and your profile."],
-    ["Where it goes", "Only to the college's own servers, accounts.psgitech.ac.in and laudea.psgitech.ac.in, over an encrypted connection. The developer runs no server and receives nothing. No ads, no analytics, no tracking."],
-    ["What stays on this phone", "If Stay logged in is on, your login is kept in the phone's secure key store, and the last numbers are kept so the app opens at once. Your last OD reasons are kept to save typing."],
-    ["How to delete it", "Log out. That removes the saved login and the saved numbers, and ends the session at the college. Log out before you delete the app. Records held by the college stay with the college."],
-    ["Who made this", "A student. It is not an official college app. Questions: github.com/akil2178/attendance-ios/issues"]
-  ];
 
   var main = document.querySelector("main"), nav = document.querySelector("nav");
 
@@ -275,7 +268,7 @@
       });
       out.push(sheet);
     }
-    out.push(h("div", "quiet links", button("link", "Privacy", privacyScreen), button("link", "Log out", logout)));
+    out.push(h("div", "quiet", button("link", "Log out", logout)));
     return out;
   }
 
@@ -710,19 +703,6 @@
     tab = "home"; applying = false; keep = true;
   }
 
-  // ---------- privacy ----------
-  function privacyScreen() {
-    applying = true; // stops a background refresh from replacing this page
-    var back = button("icon", "✕", function () { if (roll) closeApply(); else loginScreen(""); });
-    back.setAttribute("aria-label", "Close");
-    main.textContent = "";
-    main.appendChild(h("div", "mast", h("div", "who", h("div", "grow", h("h1", null, "Privacy"), h("div", "sub", "What happens to your data")), back)));
-    var sheet = h("div", "sheet lift");
-    PRIVACY.forEach(function (p) { sheet.appendChild(h("div", "row", h("div", "name", p[0]), h("div", null, p[1]))); });
-    main.appendChild(sheet);
-    window.scrollTo(0, 0);
-  }
-
   async function logout() {
     if (!window.confirm("Log out and remove your saved login from this phone?")) return;
     reset();
@@ -772,7 +752,6 @@
       }
     });
     main.appendChild(form);
-    main.appendChild(h("div", "quiet", button("link", "Privacy", privacyScreen)));
   }
 
   // Android back button: close the open form, then go to Attendance, then leave.
@@ -780,8 +759,7 @@
     var app = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App;
     if (!app || !app.addListener) return;
     app.addListener("backButton", function () {
-      if (applying && !roll) loginScreen("");
-      else if (applying) closeApply();
+      if (applying) closeApply();
       else if (roll && tab !== "home") openTab("home");
       else app.exitApp();
     });

@@ -14,7 +14,7 @@
 | 2.1 reviewer access | Needs a test login from the college |
 | 4.2 more than a website | Own screens, offline copy, secure saved login |
 | 4.8 login services | Not needed: existing education account only |
-| 5.1.1 privacy policy | In the app, and `PRIVACY.md` |
+| 5.1.1 privacy policy | `PRIVACY.md`; Apple also wants it inside the app, which was removed |
 | Privacy manifest, encryption question | `PrivacyInfo.xcprivacy`, `ITSAppUsesNonExemptEncryption = false` |
 | Bundle ID | `io.github.akil2178.attendance` |
 

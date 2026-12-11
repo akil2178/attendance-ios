@@ -51,7 +51,13 @@ jobs:
           TOOLS="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n 1)"
           KS="$RUNNER_TEMP/release.p12"
           if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KS_PASS" ]; then
-            echo "$KEYSTORE_BASE64" | base64 -d > "$KS"
+            # Pasting often adds spaces or a new line; neither value contains any
+            printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > "$KS" \
+              || { echo "::error::ANDROID_KEYSTORE_BASE64 is not valid. Paste the whole BASE64 file."; exit 1; }
+            KS_PASS="$(printf '%s' "$KS_PASS" | tr -d '[:space:]')"
+            export KS_PASS
+            keytool -list -keystore "$KS" -storetype PKCS12 -storepass:env KS_PASS > /dev/null \
+              || { echo "::error::Signing secrets do not open the key (file $(stat -c %s "$KS") bytes, password ${#KS_PASS} characters; expected 3394 and 64). Paste each from its own file."; exit 1; }
           else
             echo "::warning::No signing secrets. Using a one-time key: remove the old app before installing a newer build."
             export KS_PASS="$(openssl rand -hex 24)"

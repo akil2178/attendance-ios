@@ -171,7 +171,6 @@ nav button[aria-current=page] svg { stroke-width: 2.6; }
 
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
 
-.links { display: flex; justify-content: center; gap: 28px; }
 nav { justify-content: center; }
 nav button { max-width: 170px; }
 @media (min-width: 700px) { .mast { border-radius: 0 0 18px 18px; } }
