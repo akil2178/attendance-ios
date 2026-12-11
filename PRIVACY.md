@@ -1,4 +1,4 @@
-﻿# Privacy policy
+# Privacy policy
 
 Attendance is an unofficial app made by a student. It is not published or endorsed by the college.
 
@@ -16,9 +16,6 @@ Android backup is switched off for this app.
 
 ## Keeping and deleting
 Data stays on the phone until you **Log out**. Logging out deletes the saved login and the saved numbers and ends the session at the college. Log out before deleting the app, because iOS can keep Keychain items after an app is removed. Records held by the college are governed by the college; ask the college to change or delete them.
-
-## Sample data
-"Try with sample data" shows made-up numbers and sends nothing.
 
 ## Contact
 Open an issue at https://github.com/akil2178/attendance-ios/issues

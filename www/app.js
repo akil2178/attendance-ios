@@ -11,7 +11,7 @@
   var data = {}, errors = {}, busy = {}, roll = null, tab = "home", savedAt = null, banner = "";
   var pickedDay = Math.min(Math.max(new Date().getDay() - 1, 0), 5);
   var generation = 0; // changes on logout, so late replies are dropped
-  var demo = false, keep = true; // sample data; "Stay logged in"
+  var keep = true; // "Stay logged in"
   var PRIVACY = [
     ["What the app uses", "Your roll number and password, and what the college sends back: attendance, OD applications, marks, timetable and your profile."],
     ["Where it goes", "Only to the college's own servers, accounts.psgitech.ac.in and laudea.psgitech.ac.in, over an encrypted connection. The developer runs no server and receives nothing. No ads, no analytics, no tracking."],
@@ -45,13 +45,12 @@
   function show(v) { return v === null ? "-" : (Math.round(v * 10) / 10) + "%"; }
   function tone(v) { return v === null ? "soft" : v >= 75 ? "safe" : "short"; }
 
+  // Only says how many classes are needed to reach 75%.
   function advice(attended, total) {
     if (!total) return "";
-    var skip = Math.floor(attended / 0.75 - total + 1e-9);
-    if (skip > 0) return "You can skip " + skip + (skip === 1 ? " hour" : " hours");
-    if (attended >= 0.75 * total) return "Do not skip the next hour";
+    if (attended >= 0.75 * total) return "75% reached";
     var need = Math.ceil((0.75 * total - attended) / 0.25 - 1e-9);
-    return "Attend the next " + need + (need === 1 ? " hour" : " hours") + " to reach 75%";
+    return "Attend the next " + need + (need === 1 ? " class" : " classes") + " to reach 75%";
   }
 
   // yyyy-mm-dd in phone time; accepts ISO strings, timestamps and dd-mm-yyyy.
@@ -168,7 +167,6 @@
 
   function status(names) {
     var out = [];
-    if (demo) out.push(h("div", "note", "Sample data. Nothing here is real, and nothing is sent to the college."));
     if (banner) out.push(h("div", "note bad", banner));
     var failed = names.filter(function (n) { return errors[n]; });
     if (failed.length) out.push(h("div", "note bad", "Could not load " + failed.join(", ") + ". " + errors[failed[0]]));
@@ -224,7 +222,6 @@
 
   function updated() {
     if (loading(CORE)) return "Updating from college...";
-    if (demo) return "Sample data";
     return savedAt ? "Updated " + new Date(savedAt).toLocaleString([], { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : roll;
   }
 
@@ -278,7 +275,7 @@
       });
       out.push(sheet);
     }
-    out.push(h("div", "quiet links", button("link", "Privacy", privacyScreen), button("link", demo ? "Leave sample data" : "Log out", logout)));
+    out.push(h("div", "quiet links", button("link", "Privacy", privacyScreen), button("link", "Log out", logout)));
     return out;
   }
 
@@ -617,8 +614,8 @@
           file: file ? { name: file.name, base64: await base64(file) } : null
         });
         var text = reason.value.trim();
-        if (!demo && keep) localStorage.setItem(MEMORY, JSON.stringify({ type: chosen._id, reasons: [text].concat((saved.reasons || []).filter(function (x) { return x !== text; })).slice(0, 3) }));
-        window.alert(demo ? "Sample data: nothing was sent to the college." : "Sent. It stays Not verified until college staff check it.");
+        if (keep) localStorage.setItem(MEMORY, JSON.stringify({ type: chosen._id, reasons: [text].concat((saved.reasons || []).filter(function (x) { return x !== text; })).slice(0, 3) }));
+        window.alert("Sent. It stays Not verified until college staff check it.");
         closeApply();
         refresh();
       } catch (err) {
@@ -633,7 +630,7 @@
 
   // ---------- loading ----------
   function remember() {
-    if (demo || !keep) return;
+    if (!keep) return;
     try { localStorage.setItem(CACHE, JSON.stringify({ roll: roll, at: savedAt, data: data })); } catch (e) { /* storage full: skip */ }
   }
   function recall() {
@@ -710,7 +707,7 @@
     generation++;
     roll = null; data = {}; errors = {}; busy = {}; savedAt = null; banner = ""; openSubject = {}; openMarks = {}; introDone = false;
     formMeta = null; formRequest = null; filter = "all"; allDays = false;
-    tab = "home"; applying = false; demo = false; keep = true;
+    tab = "home"; applying = false; keep = true;
   }
 
   // ---------- privacy ----------
@@ -727,10 +724,10 @@
   }
 
   async function logout() {
-    var sample = demo;
-    if (!sample && !window.confirm("Log out and remove your saved login from this phone?")) return;
+    if (!window.confirm("Log out and remove your saved login from this phone?")) return;
     reset();
-    if (!sample) { localStorage.removeItem(CACHE); localStorage.removeItem(MEMORY); }
+    localStorage.removeItem(CACHE);
+    localStorage.removeItem(MEMORY);
     await window.Api.logout();
     loginScreen("");
   }
@@ -775,12 +772,6 @@
       }
     });
     main.appendChild(form);
-    main.appendChild(button("secondary", "Try with sample data", function () {
-      demo = true;
-      roll = window.Api.demo();
-      draw();
-      refresh();
-    }));
     main.appendChild(h("div", "quiet", button("link", "Privacy", privacyScreen)));
   }
 

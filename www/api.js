@@ -10,7 +10,7 @@
   var SIS_HEADERS = { "User-Agent": UA, Accept: "application/json, text/plain, */*", Origin: SIS_BASE, Referer: SIS_BASE + "/sis/" };
   var CRED_KEY = "laudea_login";
 
-  var session = null; // { rollNumber, accessToken, refreshToken, expiresAt, clientId, nodeId, demo }
+  var session = null; // { rollNumber, accessToken, refreshToken, expiresAt, clientId, nodeId }
   var unsaved = null; // password kept in memory only, when "Stay logged in" is off
 
   function plugin(name) {
@@ -286,7 +286,6 @@
   // ---------- apply for OD / exemption (same requests as the SIS web page) ----------
   async function odForm() {
     if (!session) throw new Error("Please log in first.");
-    if (session.demo) return window.Demo.form();
     var r = session.rollNumber;
     var types = await authed(["sis/remote/exemption/types/" + r]);
     var sessions = [];
@@ -321,7 +320,6 @@
 
   async function applyOd(application) {
     if (!session) throw new Error("Please log in first.");
-    if (session.demo) return window.Demo.apply(application);
     var data = {
       exemption: application.exemption,
       date: application.date,
@@ -346,11 +344,9 @@
 
   // Ends the session at the college too, so the saved token stops working.
   async function signOut() {
-    var old = session && !session.demo ? session : null;
-    var wasDemo = session && session.demo;
+    var old = session;
     session = null;
     unsaved = null;
-    if (wasDemo) return; // sample data never touched the saved login
     await forgetLogin();
     if (old && old.refreshToken) {
       try {
@@ -364,7 +360,6 @@
   }
 
   window.Api = {
-    demo: function () { window.Demo.reset(); session = { demo: true, rollNumber: window.Demo.roll }; return session.rollNumber; },
     // Open with the saved login. Returns the roll number, or null when nothing is saved.
     saved: async function () { var s = await loadLogin(); return s ? s.rollNumber : null; },
     resume: async function () {
@@ -378,7 +373,7 @@
     logout: signOut,
     load: function (name) {
       if (!session) return Promise.reject(new Error("Please log in first."));
-      return session.demo ? window.Demo.load(name) : LOADERS[name](session.rollNumber);
+      return LOADERS[name](session.rollNumber);
     },
     odForm: odForm,
     applyOd: applyOd

@@ -1,10 +1,10 @@
-﻿# Attendance app for iPhone and Android (no server needed)
+# Attendance app for iPhone and Android (no server needed)
 
 An unofficial student app that runs entirely on the phone and talks straight to the college SIS.
 
 ## Files
 - `www/api.js`: college data only (login, SIS requests, OD apply).
-- `www/app.js`, `www/app.css`: the screens. `www/demo.js`: sample data.
+- `www/app.js`, `www/app.css`: the screens.
 - `scripts/`: what the builds change in the generated iOS and Android projects.
 - `PRIVACY.md`: privacy policy. `APPSTORE.md`: what store submission still needs.
 
