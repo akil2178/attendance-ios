@@ -348,29 +348,48 @@
     out.push(sheet);
     return out;
   }
-  function mark(m) {
-    var v = m && (m.actual !== undefined && m.actual !== null ? m.actual : m);
-    if (!v) return null;
-    var got = num(v.secured), max = num(v.max);
-    return got === null || max === null || max <= 0 ? null : got + " / " + max;
+  // One score as the college sends it. Marks can be numbers or codes (A, M, NE).
+  function score(v) {
+    if (!v || v.max === undefined || v.max === null) return "-";
+    var got = v.secured;
+    if (got === null || got === undefined || got === "") got = "-";
+    else if (num(got) !== null) got = Math.round(num(got) * 100) / 100;
+    return got + " / " + v.max;
   }
 
   function marks() {
     var out = [masthead("Assessment marks", loading(["marks"]) ? "Updating from college..." : "Continuous assessment")].concat(status(["marks"]));
-    var sheet = h("div", "sheet" + (out.length === 1 ? " lift" : ""));
+    var wrap = h("div", out.length === 1 ? "lift" : "");
+    var coded = false;
     list(data.marks).forEach(function (m) {
-      var det = m.testDetails || {};
-      var row = h("div", "row", h("div", "line", h("span", "name", m.courseTitle || m.courseCode), h("span", "pct", mark(det.total) || "-")), h("div", "soft", m.courseCode || ""));
+      var det = m.testDetails || {}, total = det.total || {};
+      var table = h("table");
+      table.appendChild(h("thead", null, h("tr", null, h("th", null, "Test"), h("th", null, "Scored"), h("th", null, "Converted"))));
+      var body = h("tbody");
+      function line(cls, name, marksOf) {
+        var actual = marksOf && (marksOf.actual || marksOf), scaled = marksOf && marksOf.scaled;
+        [actual, scaled].forEach(function (v) { if (v && /^(A|M|NE)$/.test(String(v.secured))) coded = true; });
+        body.appendChild(h("tr", cls, h("td", null, name), h("td", null, score(actual)), h("td", null, score(scaled))));
+      }
+      // Each part (CAT, assignment, ...) followed by every test inside it.
       list(det.components).forEach(function (c, i) {
-        row.appendChild(h("div", "pair", h("span", null, c.name || "Test " + (i + 1)), h("span", null, mark(c.marks) || "-")));
+        line("part", c.name || "Part " + (i + 1), c.marks);
+        list(c.sub || c.subComponents).forEach(function (s, k) { line("test", s.name || "Test " + (k + 1), s.marks); });
       });
-      sheet.appendChild(row);
+      table.appendChild(body);
+      var card = h("div", "sheet subject",
+        h("div", "row line",
+          h("div", null, h("div", "name", m.courseTitle || m.courseCode), h("div", "soft", m.courseCode || "")),
+          h("div", "final", h("div", "pct", score(total.scaled || total.actual || total)), h("div", "soft", "Total"))));
+      if (body.children.length) card.appendChild(table);
+      else card.appendChild(h("div", "row soft", "No tests entered yet."));
+      wrap.appendChild(card);
     });
-    if (!sheet.children.length && !busy.marks && !errors.marks) sheet.appendChild(h("div", "row soft", "No marks entered yet."));
-    out.push(sheet);
+    if (!wrap.children.length && !busy.marks && !errors.marks) wrap.appendChild(h("div", "sheet", h("div", "row soft", "No tests registered yet.")));
+    out.push(wrap);
+    if (coded) out.push(h("div", "soft quiet", "A: absent. M: malpractice. NE: not entered."));
     return out;
   }
-
   function time() {
     var out = [masthead("Timetable", loading(["timetable"]) ? "Updating from college..." : "Your class week")].concat(status(["timetable"]));
     var tt = data.timetable;

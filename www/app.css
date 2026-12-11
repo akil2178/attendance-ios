@@ -1,10 +1,10 @@
 /* Colours are taken from the college crest: indigo and crimson, with gold for OD. */
 :root {
-  --ground: #eef0f6;
+  --ground: #f6f7fa;
   --sheet: #ffffff;
   --ink: #161a35;
   --soft: #5d6382;
-  --rule: #dfe2ee;
+  --rule: #e6e8f0;
   --brand: #362d84;
   --brand-deep: #221b5c;
   --crimson: #b32a30;
@@ -41,7 +41,7 @@ body {
   padding-bottom: calc(84px + env(safe-area-inset-bottom));
 }
 /* Keeps the status bar readable while the page scrolls. */
-body::before { content: ""; position: fixed; z-index: 5; top: 0; left: 0; right: 0; height: env(safe-area-inset-top); background: var(--brand-deep); }
+body::before { content: ""; position: fixed; z-index: 5; top: 0; left: 0; right: 0; height: env(safe-area-inset-top); background: var(--brand); }
 main { max-width: 640px; margin: 0 auto; padding: 0 16px; }
 button, input, select, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
@@ -53,15 +53,10 @@ button:active { opacity: .7; }
 .mast {
   margin: 0 -16px;
   padding: calc(env(safe-area-inset-top) + 18px) 18px 58px;
-  background: linear-gradient(160deg, var(--brand), var(--brand-deep));
+  background: var(--brand);
   color: #fff;
+  border-bottom: 3px solid var(--crimson);
   position: relative;
-}
-/* Two thin bands echo the stripes of the crest. */
-.mast::after {
-  content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 6px;
-  background: linear-gradient(90deg, #fff 0 50%, var(--crimson) 50%);
-  opacity: .9;
 }
 .mast .who { display: flex; align-items: center; gap: 12px; }
 .mast img { width: 52px; height: 52px; border-radius: 10px; background: #fff; flex: none; }
@@ -73,7 +68,7 @@ button:active { opacity: .7; }
 @keyframes turn { to { transform: rotate(360deg); } }
 
 .lift { margin-top: -40px; position: relative; z-index: 1; }
-h2 { font-size: 19px; margin: 26px 0 10px; }
+h2 { font-size: 17px; font-weight: 600; margin: 30px 2px 10px; }
 .soft { color: var(--soft); font-size: 13px; }
 .safe { color: var(--safe); }
 .short { color: var(--short); }
@@ -82,22 +77,22 @@ h2 { font-size: 19px; margin: 26px 0 10px; }
 .note.bad { border-color: var(--short); }
 .quiet { margin-top: 10px; text-align: center; }
 
-.sheet { background: var(--sheet); border-radius: 16px; padding: 0 16px; box-shadow: 0 1px 2px rgba(34,27,92,.08), 0 8px 24px rgba(34,27,92,.07); }
-.row { padding: 15px 0; border-top: 1px solid var(--rule); }
+.sheet { background: var(--sheet); border: 1px solid var(--rule); border-radius: 14px; padding: 0 16px; }
+.row { padding: 17px 0; border-top: 1px solid var(--rule); }
 .row:first-child { border-top: 0; }
 .line { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
-.name { font-weight: 600; }
-.pct { font: 700 25px/1 ui-serif, "New York", Georgia, serif; white-space: nowrap; }
+.name { font-weight: 600; line-height: 1.3; }
+.pct { font: 600 23px/1.1 ui-serif, "New York", Georgia, serif; white-space: nowrap; }
 
 /* Overall ring */
 .hero { display: flex; align-items: center; gap: 18px; padding: 18px 16px; }
 .ring { width: 148px; height: 148px; flex: none; position: relative; }
 .ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
-.ring circle { fill: none; stroke-width: 11; }
+.ring circle { fill: none; stroke-width: 8; }
 .ring .track { stroke: var(--rule); }
 .ring .base { stroke: currentColor; }
 .ring .od { stroke: var(--od); }
-.ring .goal { stroke: var(--ink); stroke-width: 17; }
+.ring .goal { stroke: var(--ink); stroke-width: 14; }
 .ring .mid { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; }
 .ring .pct { font-size: 33px; }
 .intro .ring .base, .intro .ring .od { animation: fill .9s ease-out; }
@@ -106,7 +101,7 @@ h2 { font-size: 19px; margin: 26px 0 10px; }
 .facts .big { font-weight: 700; font-size: 17px; line-height: 1.3; margin-bottom: 8px; }
 
 /* Bars: the 75% mark sits at the same place on each one. */
-.bar { position: relative; height: 8px; margin: 11px 0 9px; background: var(--rule); border-radius: 4px; }
+.bar { position: relative; height: 5px; margin: 12px 0 10px; background: var(--rule); border-radius: 3px; }
 .bar i { position: absolute; top: 0; bottom: 0; left: 0; border-radius: 4px; background: currentColor; }
 .bar i.od { background: var(--od); border-radius: 0 4px 4px 0; }
 .bar b { position: absolute; left: 75%; top: -4px; bottom: -4px; width: 2px; background: var(--ink); }
@@ -121,7 +116,7 @@ details summary::-webkit-details-marker { display: none; }
 .stats { display: grid; grid-template-columns: repeat(3, 1fr); padding: 16px 4px; text-align: center; }
 .stats > div + div { border-left: 1px solid var(--rule); }
 .claim { display: flex; align-items: center; gap: 12px; }
-.date { width: 50px; flex: none; text-align: center; border: 1px solid var(--rule); border-top: 4px solid var(--crimson); border-radius: 8px; padding: 3px 0 4px; }
+.date { width: 48px; flex: none; text-align: center; border: 1px solid var(--rule); border-radius: 8px; padding: 4px 0 5px; }
 .date strong { display: block; font: 700 20px/1.1 ui-serif, "New York", Georgia, serif; }
 .date span { font-size: 12px; color: var(--soft); }
 .claim .grow { flex: 1; min-width: 0; }
@@ -130,6 +125,20 @@ details summary::-webkit-details-marker { display: none; }
 .chip { padding: 8px 13px; border: 1px solid var(--rule); border-radius: 999px; background: var(--sheet); font-size: 14px; }
 .chip[aria-pressed=true] { background: var(--act); border-color: var(--act); color: var(--on-act); }
 .tag { font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 999px; border: 1px solid currentColor; white-space: nowrap; }
+
+/* Marks: each part, then the tests inside it. */
+.subject { margin-bottom: 12px; }
+.subject .line { align-items: center; }
+.final { text-align: right; flex: none; }
+table { width: 100%; border-collapse: collapse; border-top: 1px solid var(--rule); margin-bottom: 8px; }
+th, td { padding: 8px 0; text-align: right; white-space: nowrap; }
+th:first-child, td:first-child { text-align: left; white-space: normal; padding-right: 8px; }
+th { font-size: 12px; font-weight: 500; color: var(--soft); }
+th:nth-child(2), th:nth-child(3), td:nth-child(2), td:nth-child(3) { width: 27%; }
+tr.part td { font-weight: 700; font-size: 15px; border-top: 1px solid var(--rule); padding-top: 12px; }
+tbody tr.part:first-child td { border-top: 0; }
+tr.test td { font-size: 14px; color: var(--soft); padding: 5px 0; }
+tr.test td:first-child { padding-left: 14px; }
 
 /* Forms */
 label { display: block; font-size: 13px; font-weight: 600; color: var(--soft); margin: 14px 0 5px; }
