@@ -11,6 +11,14 @@
   var data = {}, errors = {}, busy = {}, roll = null, tab = "home", savedAt = null, banner = "";
   var pickedDay = Math.min(Math.max(new Date().getDay() - 1, 0), 5);
   var generation = 0; // changes on logout, so late replies are dropped
+  var demo = false, keep = true; // sample data; "Stay logged in"
+  var PRIVACY = [
+    ["What the app uses", "Your roll number and password, and what the college sends back: attendance, OD applications, marks, timetable and your profile."],
+    ["Where it goes", "Only to the college's own servers, accounts.psgitech.ac.in and laudea.psgitech.ac.in, over an encrypted connection. The developer runs no server and receives nothing. No ads, no analytics, no tracking."],
+    ["What stays on this phone", "If Stay logged in is on, your login is kept in the phone's secure key store, and the last numbers are kept so the app opens at once. Your last OD reasons are kept to save typing."],
+    ["How to delete it", "Log out. That removes the saved login and the saved numbers, and ends the session at the college. Log out before you delete the app. Records held by the college stay with the college."],
+    ["Who made this", "A student. It is not an official college app. Questions: github.com/akil2178/attendance-ios/issues"]
+  ];
 
   var main = document.querySelector("main"), nav = document.querySelector("nav");
 
@@ -160,6 +168,7 @@
 
   function status(names) {
     var out = [];
+    if (demo) out.push(h("div", "note", "Sample data. Nothing here is real, and nothing is sent to the college."));
     if (banner) out.push(h("div", "note bad", banner));
     var failed = names.filter(function (n) { return errors[n]; });
     if (failed.length) out.push(h("div", "note bad", "Could not load " + failed.join(", ") + ". " + errors[failed[0]]));
@@ -215,6 +224,7 @@
 
   function updated() {
     if (loading(CORE)) return "Updating from college...";
+    if (demo) return "Sample data";
     return savedAt ? "Updated " + new Date(savedAt).toLocaleString([], { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : roll;
   }
 
@@ -268,7 +278,7 @@
       });
       out.push(sheet);
     }
-    out.push(h("div", "quiet", button("link", "Log out", logout)));
+    out.push(h("div", "quiet links", button("link", "Privacy", privacyScreen), button("link", demo ? "Leave sample data" : "Log out", logout)));
     return out;
   }
 
@@ -607,8 +617,8 @@
           file: file ? { name: file.name, base64: await base64(file) } : null
         });
         var text = reason.value.trim();
-        localStorage.setItem(MEMORY, JSON.stringify({ type: chosen._id, reasons: [text].concat((saved.reasons || []).filter(function (x) { return x !== text; })).slice(0, 3) }));
-        window.alert("Sent. It stays Not verified until college staff check it.");
+        if (!demo && keep) localStorage.setItem(MEMORY, JSON.stringify({ type: chosen._id, reasons: [text].concat((saved.reasons || []).filter(function (x) { return x !== text; })).slice(0, 3) }));
+        window.alert(demo ? "Sample data: nothing was sent to the college." : "Sent. It stays Not verified until college staff check it.");
         closeApply();
         refresh();
       } catch (err) {
@@ -623,6 +633,7 @@
 
   // ---------- loading ----------
   function remember() {
+    if (demo || !keep) return;
     try { localStorage.setItem(CACHE, JSON.stringify({ roll: roll, at: savedAt, data: data })); } catch (e) { /* storage full: skip */ }
   }
   function recall() {
@@ -699,14 +710,27 @@
     generation++;
     roll = null; data = {}; errors = {}; busy = {}; savedAt = null; banner = ""; openSubject = {}; openMarks = {}; introDone = false;
     formMeta = null; formRequest = null; filter = "all"; allDays = false;
-    tab = "home"; applying = false;
+    tab = "home"; applying = false; demo = false; keep = true;
+  }
+
+  // ---------- privacy ----------
+  function privacyScreen() {
+    applying = true; // stops a background refresh from replacing this page
+    var back = button("icon", "✕", function () { if (roll) closeApply(); else loginScreen(""); });
+    back.setAttribute("aria-label", "Close");
+    main.textContent = "";
+    main.appendChild(h("div", "mast", h("div", "who", h("div", "grow", h("h1", null, "Privacy"), h("div", "sub", "What happens to your data")), back)));
+    var sheet = h("div", "sheet lift");
+    PRIVACY.forEach(function (p) { sheet.appendChild(h("div", "row", h("div", "name", p[0]), h("div", null, p[1]))); });
+    main.appendChild(sheet);
+    window.scrollTo(0, 0);
   }
 
   async function logout() {
-    if (!window.confirm("Log out and remove your saved login from this phone?")) return;
+    var sample = demo;
+    if (!sample && !window.confirm("Log out and remove your saved login from this phone?")) return;
     reset();
-    localStorage.removeItem(CACHE);
-    localStorage.removeItem(MEMORY);
+    if (!sample) { localStorage.removeItem(CACHE); localStorage.removeItem(MEMORY); }
     await window.Api.logout();
     loginScreen("");
   }
@@ -718,11 +742,14 @@
     var crest = h("img");
     crest.src = "crest.png";
     crest.alt = "PSG iTech crest";
-    var form = h("form", "login", crest, h("h1", null, "Attendance"), h("div", "soft", "Unofficial student app. Your SIS login is saved only on this phone."));
+    var form = h("form", "login", crest, h("h1", null, "Attendance"), h("div", "soft", "Unofficial student app. Your login goes only to the college."));
     var user = field(form, "Roll number", input("text"));
     user.autocomplete = "username"; user.autocapitalize = "characters";
     var pass = field(form, "Password", input("password"));
     pass.autocomplete = "current-password";
+    var stay = input("checkbox");
+    stay.checked = true;
+    form.appendChild(h("label", "check", stay, "Stay logged in on this phone"));
     var go = h("button", "primary", "Log in");
     var message = h("div", "note bad", problem);
     message.hidden = !problem;
@@ -736,9 +763,10 @@
       if (!/^[A-Za-z0-9]{4,}$/.test(id) || !pass.value) { say("Enter your roll number and password."); return; }
       go.disabled = true; go.textContent = "Logging in..."; message.hidden = true;
       try {
-        await window.Api.login(id, pass.value);
+        await window.Api.login(id, pass.value, stay.checked);
         roll = id;
-        recall();
+        keep = stay.checked;
+        if (keep) recall(); else { localStorage.removeItem(CACHE); localStorage.removeItem(MEMORY); }
         draw();
         refresh();
       } catch (err) {
@@ -747,9 +775,29 @@
       }
     });
     main.appendChild(form);
+    main.appendChild(button("secondary", "Try with sample data", function () {
+      demo = true;
+      roll = window.Api.demo();
+      draw();
+      refresh();
+    }));
+    main.appendChild(h("div", "quiet", button("link", "Privacy", privacyScreen)));
+  }
+
+  // Android back button: close the open form, then go to Attendance, then leave.
+  function backButton() {
+    var app = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App;
+    if (!app || !app.addListener) return;
+    app.addListener("backButton", function () {
+      if (applying && !roll) loginScreen("");
+      else if (applying) closeApply();
+      else if (roll && tab !== "home") openTab("home");
+      else app.exitApp();
+    });
   }
 
   async function start() {
+    backButton();
     TABS.forEach(function (t) {
       var b = button(null, null, function () { openTab(t[0]); });
       b.appendChild(icon(t[0]));
@@ -757,7 +805,7 @@
       nav.appendChild(b);
     });
     var saved = await window.Api.saved();
-    if (!saved) { loginScreen(""); return; }
+    if (!saved) { localStorage.removeItem(CACHE); localStorage.removeItem(MEMORY); loginScreen(""); return; }
     // Show the last copy at once, then fetch fresh numbers behind it.
     roll = saved;
     recall();

@@ -2,7 +2,7 @@
 
 | Data | Server and path | Kept on phone |
 |---|---|---|
-| Password check, tokens | accounts.psgitech.ac.in (Keycloak, realm psgitech) | refresh token in Keychain |
+| Password check, tokens | accounts.psgitech.ac.in (Keycloak, realm psgitech) | refresh token in the secure store |
 | Attendance summary | laudea.psgitech.ac.in/sis/attendance/{roll} | last copy, until logout |
 | Present / absent hours | /sis/attendance/present/{roll}, /sis/attendance/absent/{roll} | last copy, until logout |
 | Subject wise, with OD hours | /sis/attendance/subject/wise/record/{roll} | last copy, until logout |
@@ -10,7 +10,7 @@
 | Profile | /sis/students/{roll} | last copy, until logout |
 | CA marks | /sis/ca/marks/v2/{roll} | last copy, until logout |
 | Timetable | /sis/time/table/{node}/{roll} | last copy, until logout |
-| Saved roll number and password | iOS Keychain | yes, until Log out |
+| Saved roll number and password | Phone secure store (Keychain / Keystore), if Stay logged in is on | yes, until Log out |
 
 Applying an OD (only when you press Send to college and confirm):
 

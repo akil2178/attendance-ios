@@ -1,0 +1,74 @@
+name: Build Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+env:
+  APP_VERSION: 1.1.0
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Install Capacitor
+        run: npm install
+
+      - name: Generate Android project
+        env:
+          BUILD_NUMBER: ${{ github.run_number }}
+        run: |
+          npx cap add android
+          python3 scripts/android-prepare.py
+          npx cap sync android
+
+      - name: Build release APK
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleRelease
+
+      - name: Sign
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          TOOLS="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n 1)"
+          KS="$RUNNER_TEMP/release.p12"
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KS_PASS" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$KS"
+          else
+            echo "::warning::No signing secrets. Using a one-time key: remove the old app before installing a newer build."
+            export KS_PASS="$(openssl rand -hex 24)"
+            keytool -genkeypair -keystore "$KS" -storetype PKCS12 -storepass:env KS_PASS \
+              -alias app -keyalg RSA -keysize 3072 -validity 10000 -dname "CN=Attendance"
+          fi
+          mkdir -p out
+          "$TOOLS/zipalign" -f -p 4 android/app/build/outputs/apk/release/app-release-unsigned.apk out/aligned.apk
+          "$TOOLS/apksigner" sign --ks "$KS" --ks-pass env:KS_PASS --out out/attendance.apk out/aligned.apk
+          rm -f "$KS" out/aligned.apk
+          "$TOOLS/apksigner" verify --verbose out/attendance.apk
+          # A release app must not be debuggable or allow backups of the saved login
+          "$TOOLS/aapt" dump badging out/attendance.apk | head -n 5
+          if "$TOOLS/aapt" dump badging out/attendance.apk | grep -q application-debuggable; then exit 1; fi
+          "$TOOLS/aapt" dump xmltree out/attendance.apk AndroidManifest.xml | grep -E 'allowBackup.*0x0$'
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: attendance-apk
+          path: out/attendance.apk

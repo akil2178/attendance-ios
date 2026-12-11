@@ -10,7 +10,8 @@
   var SIS_HEADERS = { "User-Agent": UA, Accept: "application/json, text/plain, */*", Origin: SIS_BASE, Referer: SIS_BASE + "/sis/" };
   var CRED_KEY = "laudea_login";
 
-  var session = null; // { rollNumber, accessToken, refreshToken, expiresAt, clientId, nodeId }
+  var session = null; // { rollNumber, accessToken, refreshToken, expiresAt, clientId, nodeId, demo }
+  var unsaved = null; // password kept in memory only, when "Stay logged in" is off
 
   function plugin(name) {
     var p = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins[name];
@@ -110,7 +111,9 @@
     fields.set("password", password);
     fields.set("login", "Log in");
 
-    var url = loginForm.action, method = "POST", code = null;
+    // The password is only ever posted to the college login server.
+    if (new URL(loginForm.action, authEndpoint).origin !== new URL(KEYCLOAK.authUrl).origin) return null;
+    var url = new URL(loginForm.action, authEndpoint).toString(), method = "POST", code = null;
     for (var step = 0; step < 6 && !code; step++) {
       var res = await http(method, url, {
         headers: {
@@ -206,7 +209,7 @@
   }
 
   // ---------- sign in ----------
-  async function signIn(rollNumber, password) {
+  async function signIn(rollNumber, password, keep) {
     var methods = [browserLogin, passwordLogin];
     for (var i = 0; i < methods.length; i++) {
       var tokens = null;
@@ -217,7 +220,9 @@
       }
       if (!tokens) continue;
       session = Object.assign({ rollNumber: rollNumber, nodeId: null }, tokens);
-      await saveLogin({ rollNumber: rollNumber, password: password, refreshToken: tokens.refreshToken, clientId: tokens.clientId });
+      var record = { rollNumber: rollNumber, password: password, refreshToken: tokens.refreshToken, clientId: tokens.clientId };
+      if (keep === false) { unsaved = record; await forgetLogin(); }
+      else { unsaved = null; await saveLogin(record); }
       return;
     }
     throw new Error("UNREACHABLE");
@@ -230,9 +235,9 @@
       renewing = (async function () {
         var token = await refresh();
         if (token) return token;
-        var saved = await loadLogin();
+        var saved = unsaved || await loadLogin();
         if (!saved || !session || saved.rollNumber !== session.rollNumber) throw new Error("Please log in again.");
-        try { await signIn(saved.rollNumber, saved.password); }
+        try { await signIn(saved.rollNumber, saved.password, !unsaved); }
         catch (err) {
           if (err.message === "INVALID_CREDENTIALS") { await forgetLogin(); throw new Error("Your password no longer works. Log in again."); }
           throw err;
@@ -281,6 +286,7 @@
   // ---------- apply for OD / exemption (same requests as the SIS web page) ----------
   async function odForm() {
     if (!session) throw new Error("Please log in first.");
+    if (session.demo) return window.Demo.form();
     var r = session.rollNumber;
     var types = await authed(["sis/remote/exemption/types/" + r]);
     var sessions = [];
@@ -299,7 +305,7 @@
     var student = await authed(["sis/students/" + r]);
     var query = form({ fileName: (student.rollNumber || r) + "_" + file.name, batchYear: student.batchYear || "", type: "certificate" });
     var target = await authed(["sis/students/uploadUrl?" + query]);
-    if (!target || !target.signedUrl) throw new Error("School did not give an upload address.");
+    if (!target || !/^https:\/\//i.test(target.signedUrl || "")) throw new Error("School did not give a safe upload address.");
     var res = await plugin("CapacitorHttp").request({
       method: "PUT",
       url: target.signedUrl,
@@ -315,6 +321,7 @@
 
   async function applyOd(application) {
     if (!session) throw new Error("Please log in first.");
+    if (session.demo) return window.Demo.apply(application);
     var data = {
       exemption: application.exemption,
       date: application.date,
@@ -337,7 +344,27 @@
     if (!res.ok) throw new Error(serverMessage(res));
   }
 
+  // Ends the session at the college too, so the saved token stops working.
+  async function signOut() {
+    var old = session && !session.demo ? session : null;
+    var wasDemo = session && session.demo;
+    session = null;
+    unsaved = null;
+    if (wasDemo) return; // sample data never touched the saved login
+    await forgetLogin();
+    if (old && old.refreshToken) {
+      try {
+        await http("POST", KEYCLOAK.authUrl + "/realms/" + KEYCLOAK.realm + "/protocol/openid-connect/logout", {
+          headers: { "Content-Type": "application/x-www-form-urlencoded", "User-Agent": UA },
+          body: form({ client_id: old.clientId, refresh_token: old.refreshToken })
+        });
+      } catch (e) { /* offline: the phone copy is already gone */ }
+    }
+    try { await plugin("CapacitorCookies").clearAllCookies(); } catch (e) { /* none */ }
+  }
+
   window.Api = {
+    demo: function () { window.Demo.reset(); session = { demo: true, rollNumber: window.Demo.roll }; return session.rollNumber; },
     // Open with the saved login. Returns the roll number, or null when nothing is saved.
     saved: async function () { var s = await loadLogin(); return s ? s.rollNumber : null; },
     resume: async function () {
@@ -348,10 +375,10 @@
       await renew();
     },
     login: signIn,
-    logout: async function () { session = null; await forgetLogin(); },
+    logout: signOut,
     load: function (name) {
       if (!session) return Promise.reject(new Error("Please log in first."));
-      return LOADERS[name](session.rollNumber);
+      return session.demo ? window.Demo.load(name) : LOADERS[name](session.rollNumber);
     },
     odForm: odForm,
     applyOd: applyOd

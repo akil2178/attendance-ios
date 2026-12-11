@@ -1,9 +1,15 @@
 {
-  "appId": "com.example.attendance",
+  "appId": "io.github.akil2178.attendance",
   "appName": "Attendance",
   "webDir": "www",
+  "loggingBehavior": "none",
   "ios": {
     "contentInset": "never",
     "backgroundColor": "#eef0f6"
+  },
+  "android": {
+    "backgroundColor": "#f6f7fa",
+    "allowMixedContent": false,
+    "webContentsDebuggingEnabled": false
   }
 }

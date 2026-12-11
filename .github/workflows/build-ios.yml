@@ -5,9 +5,16 @@ on:
   push:
     branches: [main]
 
+permissions:
+  contents: read
+
+env:
+  APP_VERSION: 1.1.0
+
 jobs:
   build:
-    runs-on: macos-15
+    # App Store uploads need Xcode 26 or later (since April 2026); macos-26 uses it by default.
+    runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
 
@@ -23,22 +30,25 @@ jobs:
           npx cap add ios
           npx cap sync ios
 
-      - name: Use the app icon and launch screen
-        run: |
-          ASSETS=ios/App/App/Assets.xcassets
-          test -f "$ASSETS/AppIcon.appiconset/AppIcon-512@2x.png"
-          cp native/icon-1024.png "$ASSETS/AppIcon.appiconset/AppIcon-512@2x.png"
-          for f in "$ASSETS"/Splash.imageset/*.png; do cp native/splash.png "$f"; done
-          # White status bar text over the indigo header
-          plutil -replace UIViewControllerBasedStatusBarAppearance -bool false ios/App/App/Info.plist
-          plutil -replace UIStatusBarStyle -string UIStatusBarStyleLightContent ios/App/App/Info.plist
+      - name: Icon, launch screen, privacy manifest
+        run: bash scripts/ios-prepare.sh
 
       - name: Build unsigned archive
         run: |
           cd ios/App
           xcodebuild -workspace App.xcworkspace -scheme App -configuration Release \
             -sdk iphoneos -archivePath "$PWD/build/App.xcarchive" archive \
+            MARKETING_VERSION="$APP_VERSION" CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""
+
+      - name: Check what the store checks
+        run: |
+          APP=ios/App/build/App.xcarchive/Products/Applications/App.app
+          xcodebuild -version
+          plutil -p "$APP/Info.plist"
+          plutil -extract DTSDKName raw "$APP/Info.plist" | grep -Eq '^iphoneos(2[6-9]|[3-9][0-9])'
+          test "$(plutil -extract ITSAppUsesNonExemptEncryption raw "$APP/Info.plist")" = false
+          test -f "$APP/PrivacyInfo.xcprivacy"
 
       - name: Package unsigned IPA
         run: |
