@@ -126,20 +126,21 @@ details summary::-webkit-details-marker { display: none; }
 .chip[aria-pressed=true] { background: var(--act); border-color: var(--act); color: var(--on-act); }
 .tag { font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 999px; border: 1px solid currentColor; white-space: nowrap; }
 
-/* Marks: each part, then the tests inside it. */
+/* Marks: one drop-down per subject, laid out like the college table. */
 .subject { margin-bottom: 12px; }
-.subject .line { align-items: center; }
+.subject summary { align-items: center; }
+.subject .grow { flex: 1; min-width: 0; }
 .final { text-align: right; flex: none; }
-table { width: 100%; border-collapse: collapse; border-top: 1px solid var(--rule); margin-bottom: 8px; }
-th, td { padding: 8px 0; text-align: right; white-space: nowrap; }
+.chevron { flex: none; width: 9px; height: 9px; margin: 0 3px 4px 2px; border: solid var(--soft); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+details[open] .chevron { transform: rotate(225deg); margin-bottom: -4px; }
+table { width: 100%; border-collapse: collapse; border-top: 1px solid var(--rule); }
+th, td { padding: 6px 0; text-align: right; white-space: nowrap; font-size: 14px; }
 th:first-child, td:first-child { text-align: left; white-space: normal; padding-right: 8px; }
-th { font-size: 12px; font-weight: 500; color: var(--soft); }
-th:nth-child(2), th:nth-child(3), td:nth-child(2), td:nth-child(3) { width: 27%; }
-tr.part td { font-weight: 700; font-size: 15px; border-top: 1px solid var(--rule); padding-top: 12px; }
-tbody tr.part:first-child td { border-top: 0; }
-tr.test td { font-size: 14px; color: var(--soft); padding: 5px 0; }
-tr.test td:first-child { padding-left: 14px; }
-
+th { font-size: 12px; font-weight: 500; color: var(--soft); padding: 12px 0 6px; }
+th:first-child { font-size: 14px; font-weight: 700; color: var(--ink); }
+th:nth-child(2), th:nth-child(3), td:nth-child(2), td:nth-child(3) { width: 24%; }
+.scores { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; margin: 6px 0 14px; padding: 9px 12px; border-radius: 8px; background: var(--ground); font-size: 13px; color: var(--soft); }
+.scores strong { color: var(--ink); font-size: 14px; }
 /* Forms */
 label { display: block; font-size: 13px; font-weight: 600; color: var(--soft); margin: 14px 0 5px; }
 input:not([type=checkbox]), select, textarea {

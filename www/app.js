@@ -357,32 +357,46 @@
     return got + " / " + v.max;
   }
 
+  var openMarks = {}; // which subjects are dropped down
+
   function marks() {
     var out = [masthead("Assessment marks", loading(["marks"]) ? "Updating from college..." : "Continuous assessment")].concat(status(["marks"]));
     var wrap = h("div", out.length === 1 ? "lift" : "");
     var coded = false;
-    list(data.marks).forEach(function (m) {
+    function code(v) {
+      if (v && /^(A|M|NE)$/.test(String(v.secured))) coded = true;
+      return score(v);
+    }
+    list(data.marks).forEach(function (m, index) {
       var det = m.testDetails || {}, total = det.total || {};
-      var table = h("table");
-      table.appendChild(h("thead", null, h("tr", null, h("th", null, "Test"), h("th", null, "Scored"), h("th", null, "Converted"))));
-      var body = h("tbody");
-      function line(cls, name, marksOf) {
-        var actual = marksOf && (marksOf.actual || marksOf), scaled = marksOf && marksOf.scaled;
-        [actual, scaled].forEach(function (v) { if (v && /^(A|M|NE)$/.test(String(v.secured))) coded = true; });
-        body.appendChild(h("tr", cls, h("td", null, name), h("td", null, score(actual)), h("td", null, score(scaled))));
-      }
-      // Each part (CAT, assignment, ...) followed by every test inside it.
-      list(det.components).forEach(function (c, i) {
-        line("part", c.name || "Part " + (i + 1), c.marks);
-        list(c.sub || c.subComponents).forEach(function (s, k) { line("test", s.name || "Test " + (k + 1), s.marks); });
+      var key = m.courseCode || m.courseTitle;
+      var card = h("details", "sheet subject",
+        h("summary", "row line",
+          h("div", "grow", h("div", "name", m.courseTitle || m.courseCode), h("div", "soft", m.courseCode || "")),
+          h("div", "final", h("div", "pct", score(total.scaled || total.actual || total)), h("div", "soft", "Summary")),
+          h("span", "chevron")));
+
+      // Same order as the college page: each assessment, its tests, then its total and final score.
+      var parts = list(det.components);
+      parts.forEach(function (c, i) {
+        var table = h("table");
+        table.appendChild(h("thead", null, h("tr", null, h("th", null, c.name || "Assessment " + (i + 1)), h("th", null, "Obtained"), h("th", null, "Scaled"))));
+        var body = h("tbody");
+        list(c.sub || c.subComponents).forEach(function (s, k) {
+          var v = s.marks || {};
+          body.appendChild(h("tr", null, h("td", null, s.name || "Test " + (k + 1)), h("td", null, code(v.actual || v)), h("td", null, code(v.scaled))));
+        });
+        table.appendChild(body);
+        var own = c.marks || {};
+        card.appendChild(table);
+        card.appendChild(h("div", "scores",
+          h("span", null, "Total score ", h("strong", null, code(own.actual || own))),
+          h("span", null, "Final score ", h("strong", null, code(own.scaled)))));
       });
-      table.appendChild(body);
-      var card = h("div", "sheet subject",
-        h("div", "row line",
-          h("div", null, h("div", "name", m.courseTitle || m.courseCode), h("div", "soft", m.courseCode || "")),
-          h("div", "final", h("div", "pct", score(total.scaled || total.actual || total)), h("div", "soft", "Total"))));
-      if (body.children.length) card.appendChild(table);
-      else card.appendChild(h("div", "row soft", "No tests entered yet."));
+      if (!parts.length) card.appendChild(h("div", "row soft", "No tests entered yet."));
+
+      card.open = openMarks[key] === undefined ? index === 0 : openMarks[key];
+      card.addEventListener("toggle", function () { openMarks[key] = card.open; });
       wrap.appendChild(card);
     });
     if (!wrap.children.length && !busy.marks && !errors.marks) wrap.appendChild(h("div", "sheet", h("div", "row soft", "No tests registered yet.")));
@@ -683,7 +697,7 @@
 
   function reset() {
     generation++;
-    roll = null; data = {}; errors = {}; busy = {}; savedAt = null; banner = ""; openSubject = {}; introDone = false;
+    roll = null; data = {}; errors = {}; busy = {}; savedAt = null; banner = ""; openSubject = {}; openMarks = {}; introDone = false;
     formMeta = null; formRequest = null; filter = "all"; allDays = false;
     tab = "home"; applying = false;
   }
