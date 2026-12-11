@@ -2,17 +2,17 @@
 
 | Data | Server and path | Kept on phone |
 |---|---|---|
-| Password check, tokens | accounts.psgitech.ac.in (Keycloak, realm psgitech) | tokens in memory only |
-| Attendance summary | laudea.psgitech.ac.in/sis/attendance/{roll} | no |
-| Present / absent hours | /sis/attendance/present/{roll}, /sis/attendance/absent/{roll} | no |
-| Subject wise, with OD hours | /sis/attendance/subject/wise/record/{roll} | no |
-| OD / exemption applications | /sis/remote/exemptions/{roll} | no |
-| Profile | /sis/students/{roll} | no |
-| CA marks | /sis/ca/marks/v2/{roll} | no |
-| Timetable | /sis/time/table/{node}/{roll} | no |
-| Saved roll number and password | iOS Keychain | yes, until "Forget saved login" |
+| Password check, tokens | accounts.psgitech.ac.in (Keycloak, realm psgitech) | refresh token in Keychain |
+| Attendance summary | laudea.psgitech.ac.in/sis/attendance/{roll} | last copy, until logout |
+| Present / absent hours | /sis/attendance/present/{roll}, /sis/attendance/absent/{roll} | last copy, until logout |
+| Subject wise, with OD hours | /sis/attendance/subject/wise/record/{roll} | last copy, until logout |
+| OD / exemption applications | /sis/remote/exemptions/{roll} | last copy, until logout |
+| Profile | /sis/students/{roll} | last copy, until logout |
+| CA marks | /sis/ca/marks/v2/{roll} | last copy, until logout |
+| Timetable | /sis/time/table/{node}/{roll} | last copy, until logout |
+| Saved roll number and password | iOS Keychain | yes, until Log out |
 
-Applying an OD (only when you press Submit and confirm):
+Applying an OD (only when you press Send to college and confirm):
 
 - types and sessions: /sis/remote/exemption/types/{roll}, /sis/remote/exemption/sessions/{roll}
 - proof PDF: /sis/students/uploadUrl, then an upload to the address it returns
@@ -22,5 +22,5 @@ The app never withdraws or changes an application. Use the SIS website for that.
 
 OD status codes: NV not verified, PV partially verified, V verified, R rejected, W withdrawn.
 
-The OD percentage in the app is an estimate: the school's "with exemption" hours plus the absent hours
-covered by the ODs you tick, divided by hours entered.
+"If pending OD is approved" is an estimate by the app: the school's "with exemption" hours plus the absent hours
+covered by pending ODs, divided by hours entered.
