@@ -3,7 +3,7 @@
   "appName": "Attendance",
   "webDir": "www",
   "ios": {
-    "contentInset": "automatic",
-    "backgroundColor": "#0b0f19"
+    "contentInset": "never",
+    "backgroundColor": "#eef0f6"
   }
 }

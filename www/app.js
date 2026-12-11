@@ -59,6 +59,8 @@
   function sessionName(s) { return String(typeof s === "string" ? s : (s && s.session) || "").toLowerCase(); }
   function waiting(status) { return status === "NV" || status === "PV"; }
 
+  function hourKey(d, s, i) { return d + "|" + i + "|" + (s.courseCode || "") + "|" + (s.startTime || ""); }
+
   // Absent hours that fall inside each exemption. One hour is never counted twice.
   function exemptionRows() {
     var used = {}, order = { V: 0, PV: 1, NV: 2, R: 3, W: 4 };
@@ -75,13 +77,13 @@
           if (dead || !d || !from || d < from || d > to) return;
           (rec.sessions || []).forEach(function (s, i) {
             if (wanted.length && wanted.indexOf(sessionName(s)) < 0) return;
-            var key = d + "|" + i + "|" + (s.courseCode || "") + "|" + (s.startTime || "");
+            var key = hourKey(d, s, i);
             if (used[key]) return;
             used[key] = true;
             hours.push(s.courseCode || s.courseTitle || "?");
           });
         });
-        return { raw: x, from: from, to: to, hours: hours };
+        return { raw: x, from: from, to: to, hours: hours, dead: dead, used: used };
       });
   }
 
@@ -161,34 +163,92 @@
     if (banner) out.push(h("div", "note bad", banner));
     var failed = names.filter(function (n) { return errors[n]; });
     if (failed.length) out.push(h("div", "note bad", "Could not load " + failed.join(", ") + ". " + errors[failed[0]]));
-    if (names.some(function (n) { return busy[n]; })) out.push(h("div", "soft", savedAt ? "Updating from college..." : "Loading from college..."));
     return out;
+  }
+  function loading(names) { return names.some(function (n) { return busy[n]; }); }
+
+  var NS = "http://www.w3.org/2000/svg";
+  function svg(tag, attrs) {
+    var n = document.createElementNS(NS, tag);
+    Object.keys(attrs).forEach(function (k) { n.setAttribute(k, attrs[k]); });
+    return n;
+  }
+  // Line icons, drawn on a 24 x 24 grid.
+  var ICONS = {
+    home: "M5 20V10M12 20V4M19 20v-7",
+    od: "M7 3h7l4 4v14H7zM14 3v4h4M10 14l2 2 4-4",
+    marks: "M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6-5.3-3-5.3 3 1.2-6-4.5-4.1 6-.7z",
+    time: "M4 6h16v15H4zM4 10h16M8 3v5M16 3v5",
+    refresh: "M20 11a8 8 0 1 0-2.3 6.3M20 4v7h-7"
+  };
+  function icon(name) {
+    var s = svg("svg", { viewBox: "0 0 24 24", width: "22", height: "22", fill: "none", stroke: "currentColor", "stroke-width": "1.8", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" });
+    s.appendChild(svg("path", { d: ICONS[name] }));
+    return s;
+  }
+
+  function ring(without, withOd) {
+    var box = h("div", "ring " + tone(withOd));
+    var s = svg("svg", { viewBox: "0 0 120 120", "aria-hidden": "true" });
+    function arc(cls, length, start) {
+      s.appendChild(svg("circle", { class: cls, cx: 60, cy: 60, r: 50, pathLength: 100, "stroke-dasharray": length + " " + (100 - length), "stroke-dashoffset": -(start || 0) }));
+    }
+    arc("track", 100);
+    var base = Math.min(without || 0, 100), top = Math.min(withOd || 0, 100);
+    if (top > base) arc("od", top, 0);
+    arc("base", base);
+    arc("goal", 0.7, 74.65);
+    box.appendChild(s);
+    box.appendChild(h("div", "mid", h("div", "pct", show(withOd)), h("div", "soft", "with OD")));
+    return box;
+  }
+
+  function masthead(title, sub) {
+    var crest = h("img");
+    crest.src = "crest.png";
+    crest.alt = "PSG iTech crest";
+    var again = button("icon" + (loading(CORE) ? " spin" : ""), null, refresh);
+    again.setAttribute("aria-label", "Refresh");
+    again.appendChild(icon("refresh"));
+    return h("div", "mast", h("div", "who", crest, h("div", "grow", h("h1", null, title), h("div", "sub", sub)), again));
+  }
+
+  function updated() {
+    if (loading(CORE)) return "Updating from college...";
+    return savedAt ? "Updated " + new Date(savedAt).toLocaleString([], { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : roll;
   }
 
   // ---------- screens ----------
-  var openSubject = {};
+  var openSubject = {}, introDone = false;
 
   function home() {
     var t = totals(), s = data.student || {};
     var name = s.name || [s.firstName, s.lastName].filter(Boolean).join(" ") || roll;
-    var out = [h("header", null,
-      h("div", null, h("h1", null, name), h("div", "soft", roll + (savedAt ? ". Updated " + new Date(savedAt).toLocaleString([], { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : ""))),
-      button("link", "Refresh", refresh))];
-    out = out.concat(status(CORE));
+    var out = [masthead(name, roll + (s.department ? ", " + s.department : "") + (s.currentSem ? ", semester " + s.currentSem : ""))];
 
+    var top = h("div", "lift");
     if (data.summary) {
-      var main_ = t.withOd === null ? t.without : t.withOd;
-      out.push(h("div", "sheet total",
-        h("div", "pct " + tone(main_), show(main_)),
-        h("div", null, "with OD. " + show(t.without) + " without."),
-        bar(t.without, t.withOd),
-        h("div", "name", advice(t.withHours, t.entered)),
-        t.pending && t.entered ? h("div", "soft", "If your pending OD (" + t.pending + " h) is approved: " + show(pct(Math.min(t.entered, t.withHours + t.pending), t.entered))) : null));
+      var value = t.withOd === null ? t.without : t.withOd;
+      var card = h("div", "sheet hero" + (introDone ? "" : " intro"),
+        ring(t.without, value),
+        h("div", "facts",
+          h("div", "big", advice(t.withHours, t.entered)),
+          h("div", "soft", show(t.without) + " without OD"),
+          t.entered ? h("div", "soft", t.withHours + " of " + t.entered + " hours") : null,
+          t.pending && t.entered ? h("div", "soft", show(pct(Math.min(t.entered, t.withHours + t.pending), t.entered)) + " if pending OD is approved") : null));
+      introDone = true;
+      top.appendChild(card);
+    } else {
+      top.appendChild(h("div", "sheet", h("div", "row soft", loading(CORE) ? "Loading your attendance..." : "No attendance figures yet.")));
     }
+    out.push(top);
+    out.push(h("div", "soft quiet", updated()));
+    out = out.concat(status(CORE));
 
     var rows = subjectRows();
     if (rows.length) {
-      out.push(h("h2", null, "Subjects, lowest first"));
+      var below = rows.filter(function (r) { return r.withOd !== null && r.withOd < 75; }).length;
+      out.push(h("h2", null, below ? below + (below === 1 ? " subject" : " subjects") + " below 75%" : "All subjects are above 75%"));
       var sheet = h("div", "sheet");
       rows.forEach(function (r) {
         var d = h("details", "row",
@@ -208,49 +268,86 @@
       });
       out.push(sheet);
     }
+    out.push(h("div", "quiet", button("link", "Log out", logout)));
     return out;
   }
 
-  function od() {
-    var t = totals();
-    var out = [h("header", null, h("h1", null, "OD and exemption"))];
-    out = out.concat(status(["summary", "absent", "exemptions"]));
-    out.push(button("primary", "Apply for OD", applyScreen));
+  // Days with absent hours that no waiting or verified application covers. Newest first.
+  function claimDays() {
+    var rows = exemptionRows();
+    var used = rows.length ? rows[0].used : {};
+    var days = {};
+    list(data.absent).forEach(function (rec) {
+      var d = day(rec && rec.date);
+      if (!d) return;
+      (rec.sessions || []).forEach(function (s, i) {
+        if (used[hourKey(d, s, i)]) return;
+        days[d] = days[d] || { date: d, codes: [], names: [], applied: rows.some(function (r) { return !r.dead && d >= r.from && d <= r.to; }) };
+        days[d].codes.push(s.courseCode || s.courseTitle || "?");
+        days[d].names.push(sessionName(s));
+      });
+    });
+    return Object.keys(days).sort().reverse().map(function (k) { return days[k]; });
+  }
 
-    if (data.summary && t.entered) {
-      var result = h("div", "name");
-      var extra = h("input");
-      extra.type = "number"; extra.min = "0"; extra.inputMode = "numeric"; extra.id = "extra"; extra.placeholder = "0";
-      var count = function () {
-        var more = Math.max(0, num(extra.value) || 0);
-        var have = Math.min(t.entered, t.withHours + t.pending + more);
-        result.textContent = show(pct(have, t.entered)) + ". " + advice(have, t.entered);
-      };
-      extra.addEventListener("input", count);
-      count();
-      var label = h("label", null, "Extra OD hours you expect");
-      label.htmlFor = "extra";
-      out.push(h("h2", null, "If your OD is approved"),
-        h("div", "sheet", h("div", "row",
-          h("div", "soft", "School figure " + show(t.withOd) + (t.pending ? ", plus " + t.pending + " h pending" : "") + ". Estimate only."),
-          label, extra, h("div", "more", result))));
-    }
+  var filter = "all", allDays = false;
+  var FILTERS = [["all", "All"], ["wait", "Waiting"], ["V", "Verified"], ["R", "Rejected"]];
+
+  function od() {
+    var t = totals(), s = data.summary || {};
+    var out = [masthead("OD and exemption", updated())];
+
+    var counted = num(s.presentWithExemptionCountTillDate) !== null && t.present !== null ? Math.max(0, t.withHours - t.present) : null;
+    function stat(value, text, cls) { return h("div", null, h("div", "pct " + (cls || ""), value), h("div", "soft", text)); }
+    out.push(h("div", "lift", h("div", "sheet stats",
+      stat(counted === null ? "-" : counted + " h", "counted"),
+      stat(data.exemptions ? t.pending + " h" : "-", "waiting"),
+      stat(data.summary && t.entered ? show(pct(Math.min(t.entered, t.withHours + t.pending), t.entered)) : "-", "if approved"))));
+    out = out.concat(status(["summary", "absent", "exemptions"]));
+    out.push(button("secondary", "Apply for any date", function () { applyScreen(null); }));
+
+    var days = claimDays();
+    out.push(h("h2", null, "Missed hours you can claim"));
+    var claims = h("div", "sheet");
+    days.slice(0, allDays ? days.length : 6).forEach(function (d) {
+      var when = new Date(d.date + "T00:00:00");
+      var gain = t.entered ? pct(Math.min(t.entered, t.withHours + t.pending + d.codes.length), t.entered) : null;
+      claims.appendChild(h("div", "row claim",
+        h("div", "date", h("strong", null, when.getDate()), h("span", null, when.toLocaleString([], { month: "short" }))),
+        h("div", "grow",
+          h("div", "name", d.codes.length + " h" + (gain === null ? " missed" : ", claim for " + show(gain))),
+          h("div", "soft", d.codes.join(", ")),
+          d.applied ? h("div", "soft short", "You already applied for part of this day") : null),
+        button("pill", "Claim", function () { applyScreen(d); })));
+    });
+    if (!days.length) claims.appendChild(h("div", "row soft", data.absent ? "No unclaimed absent hours." : loading(["absent"]) ? "Loading..." : "Nothing loaded yet."));
+    out.push(claims);
+    if (days.length > 6) out.push(h("div", "quiet", button("link", allDays ? "Show fewer" : "Show all " + days.length + " days", function () { allDays = !allDays; draw(); })));
 
     out.push(h("h2", null, "Your applications"));
-    var sheet = h("div", "sheet");
-    exemptionRows().forEach(function (r) {
-      var x = r.raw;
-      sheet.appendChild(h("div", "row",
-        h("div", "line", h("span", "name", x.exemptionType || "Exemption"), h("span", x.status === "V" ? "safe" : x.status === "R" ? "short" : "soft", STATUS[x.status] || x.status || "")),
-        h("div", "soft", nice(r.from) + (r.to !== r.from ? " to " + nice(r.to) : "")),
-        x.reason ? h("div", null, x.reason) : null,
-        h("div", "soft", r.hours.length ? r.hours.length + " absent h covered: " + r.hours.join(", ") : "No absent hours covered")));
+    var chips = h("div", "chips");
+    FILTERS.forEach(function (f) {
+      var b = button("chip", f[1], function () { filter = f[0]; draw(); });
+      b.setAttribute("aria-pressed", String(filter === f[0]));
+      chips.appendChild(b);
     });
-    if (!sheet.children.length) sheet.appendChild(h("div", "row soft", data.exemptions ? "No applications yet." : "Nothing loaded yet."));
+    out.push(chips);
+    var sheet = h("div", "sheet");
+    exemptionRows()
+      .filter(function (r) { return filter === "all" || (filter === "wait" ? waiting(r.raw.status) : r.raw.status === filter); })
+      .sort(function (a, b) { return b.from.localeCompare(a.from); })
+      .forEach(function (r) {
+        var x = r.raw;
+        sheet.appendChild(h("div", "row",
+          h("div", "line", h("span", "name", x.exemptionType || "Exemption"), h("span", "tag " + (x.status === "V" ? "safe" : x.status === "R" ? "short" : "soft"), STATUS[x.status] || x.status || "")),
+          h("div", "soft", nice(r.from) + (r.to !== r.from ? " to " + nice(r.to) : "")),
+          x.reason ? h("div", null, x.reason) : null,
+          h("div", "soft", r.hours.length ? r.hours.length + " absent h covered: " + r.hours.join(", ") : "No absent hours covered")));
+      });
+    if (!sheet.children.length) sheet.appendChild(h("div", "row soft", data.exemptions ? "Nothing here." : "Nothing loaded yet."));
     out.push(sheet);
     return out;
   }
-
   function mark(m) {
     var v = m && (m.actual !== undefined && m.actual !== null ? m.actual : m);
     if (!v) return null;
@@ -259,8 +356,8 @@
   }
 
   function marks() {
-    var out = [h("header", null, h("h1", null, "CA marks"))].concat(status(["marks"]));
-    var sheet = h("div", "sheet");
+    var out = [masthead("Assessment marks", loading(["marks"]) ? "Updating from college..." : "Continuous assessment")].concat(status(["marks"]));
+    var sheet = h("div", "sheet" + (out.length === 1 ? " lift" : ""));
     list(data.marks).forEach(function (m) {
       var det = m.testDetails || {};
       var row = h("div", "row", h("div", "line", h("span", "name", m.courseTitle || m.courseCode), h("span", "pct", mark(det.total) || "-")), h("div", "soft", m.courseCode || ""));
@@ -275,13 +372,13 @@
   }
 
   function time() {
-    var out = [h("header", null, h("h1", null, "Timetable"))].concat(status(["timetable"]));
+    var out = [masthead("Timetable", loading(["timetable"]) ? "Updating from college..." : "Your class week")].concat(status(["timetable"]));
     var tt = data.timetable;
     if (!tt || !tt.timeTable) {
       if (!busy.timetable && !errors.timetable) out.push(h("div", "sheet", h("div", "row soft", "The college has not set a timetable for your section.")));
       return out;
     }
-    var days = h("div", "days");
+    var days = h("div", "days" + (out.length === 1 ? " lift" : ""));
     DAYS.forEach(function (name, i) {
       var b = button(null, name, function () { pickedDay = i; draw(); });
       b.setAttribute("aria-pressed", String(i === pickedDay));
@@ -331,31 +428,68 @@
   }
 
   var applying = false; // keeps a background refresh from wiping a half-filled form
+  var formMeta = null, formRequest = null; // types and sessions, fetched ahead so the form opens at once
+  var MEMORY = "att_apply"; // last type and recent reasons, on this phone only
 
-  async function applyScreen() {
+  function memory() {
+    try { return JSON.parse(localStorage.getItem(MEMORY)) || {}; } catch (e) { return {}; }
+  }
+  function loadForm() {
+    if (!formRequest) {
+      var mine = generation;
+      formRequest = window.Api.odForm().then(function (m) {
+        if (mine === generation) { formMeta = m; formRequest = null; }
+        return m;
+      }, function (err) {
+        if (mine === generation) formRequest = null;
+        throw err;
+      });
+    }
+    return formRequest;
+  }
+
+  // claim: a day from the "Missed hours" list, or null for a blank form.
+  async function applyScreen(claim) {
     applying = true;
     var mine = generation;
-    var form = h("div");
+    var form = h("div", "sheet row lift");
     var message = h("div", "note", "Loading the form from college...");
+    var cancel = button("icon", "\u2715", closeApply);
+    cancel.setAttribute("aria-label", "Cancel");
     main.textContent = "";
-    main.appendChild(h("header", null, h("h1", null, "Apply for OD"), button("link", "Cancel", closeApply)));
+    main.appendChild(h("div", "mast", h("div", "who", h("div", "grow", h("h1", null, "Apply for OD"), h("div", "sub", "Nothing is sent until you confirm")), cancel)));
     main.appendChild(form);
     main.appendChild(message);
     window.scrollTo(0, 0);
 
-    var meta;
-    try { meta = await window.Api.odForm(); }
-    catch (err) { message.className = "note bad"; message.textContent = "Could not load the form. " + err.message; return; }
-    if (mine !== generation || !applying) return;
-    if (!meta.types.length) { message.textContent = "The college lists no exemption types for you."; return; }
+    var meta = formMeta;
+    if (!meta || !meta.types.length) {
+      form.hidden = true;
+      try { meta = await loadForm(); }
+      catch (err) { message.className = "note bad"; message.textContent = "Could not load the form. " + err.message; return; }
+      form.hidden = false;
+    }
+    if (mine !== generation || !applying || !form.isConnected) return;
+    if (!meta.types.length) { form.hidden = true; message.textContent = "The college lists no exemption types for you."; return; }
     message.hidden = true;
-
     var type = field(form, "Type", h("select"));
     option(type, "", "Choose");
     meta.types.forEach(function (t, i) { option(type, String(i), t.exemptionType); });
     var category = field(form, "Day or session", h("select"));
-    var from = field(form, "From", input("date"));
-    var to = field(form, "To", input("date"));
+    var dates = h("div", "pair-fields"), left = h("div"), right = h("div");
+    dates.appendChild(left);
+    dates.appendChild(right);
+    form.appendChild(dates);
+    var from = input("date"), to = input("date");
+    function dated(parent, id, text, node) {
+      node.id = id;
+      var label = h("label", null, text);
+      label.htmlFor = id;
+      parent.appendChild(label);
+      parent.appendChild(node);
+    }
+    dated(left, "from", "From", from);
+    dated(right, "to", "To", to);
     from.max = to.max = day(new Date());
     var boxes = h("div");
     form.appendChild(boxes);
@@ -365,8 +499,18 @@
       boxes.appendChild(h("label", "check", box, s.session + ", " + range));
       return { box: box, value: { timeRange: range, session: s.session } };
     });
+    var saved = memory();
     var reason = field(form, "Reason", h("textarea"));
     reason.rows = 3;
+    if (saved.reasons && saved.reasons.length) {
+      var chips = h("div", "chips");
+      saved.reasons.forEach(function (text) {
+        chips.appendChild(button("chip", text.length > 40 ? text.slice(0, 38) + "..." : text, function () { reason.value = text; }));
+      });
+      var gap = h("div", "more");
+      gap.appendChild(chips);
+      form.appendChild(gap);
+    }
     var proof = field(form, "Proof as PDF, up to 10 MB (optional)", input("file"));
     proof.accept = "application/pdf";
     var send = button("primary", "Send to college", submit);
@@ -378,16 +522,26 @@
       if (bySession) to.value = from.value;
       boxes.hidden = !bySession;
     }
-    type.addEventListener("change", function () {
+    function fillCategories() {
       category.textContent = "";
       var chosen = meta.types[Number(type.value)];
       if (type.value !== "" && chosen) {
         ["Day", "Session"].forEach(function (c) { if (String(chosen.category || "").indexOf(c) >= 0) option(category, c, c); });
       }
       sync();
-    });
+    }
+    type.addEventListener("change", fillCategories);
     category.addEventListener("change", sync);
     from.addEventListener("change", sync);
+
+    // Fill in what is already known.
+    var usual = meta.types.length === 1 ? 0 : meta.types.map(function (t) { return t._id; }).indexOf(saved.type);
+    if (usual >= 0) type.value = String(usual);
+    fillCategories();
+    if (claim) {
+      from.value = to.value = claim.date;
+      picks.forEach(function (p) { p.box.checked = claim.names.indexOf(sessionName(p.value)) >= 0; });
+    }
     sync();
 
     var sending = false;
@@ -405,7 +559,8 @@
         bySession && !sessions.length ? "Tick at least one session." : !reason.value.trim() ? "Write a reason." :
         file && !/\.pdf$/i.test(file.name) ? "The proof must be a PDF." : file && file.size > 10 * 1024 * 1024 ? "The PDF is over 10 MB." : "";
       if (problem) { say(problem); return; }
-      if (!window.confirm("Send to college?\n\n" + chosen.exemptionType + " (" + category.value + ")\n" + nice(from.value) + (end !== from.value ? " to " + nice(end) : "") +
+      var overlap = exemptionRows().some(function (r) { return !r.dead && from.value <= r.to && end >= r.from; });
+      if (!window.confirm("Send to college?\n\n" + (overlap ? "You already have an application covering these dates.\n\n" : "") + chosen.exemptionType + " (" + category.value + ")\n" + nice(from.value) + (end !== from.value ? " to " + nice(end) : "") +
         (bySession ? "\n" + sessions.map(function (s) { return s.session; }).join(", ") : "") + "\n" + reason.value.trim() + "\n" + (file ? "Proof: " + file.name : "No proof attached"))) return;
       sending = true;
       send.disabled = true;
@@ -418,6 +573,8 @@
           reason: reason.value.trim(),
           file: file ? { name: file.name, base64: await base64(file) } : null
         });
+        var text = reason.value.trim();
+        localStorage.setItem(MEMORY, JSON.stringify({ type: chosen._id, reasons: [text].concat((saved.reasons || []).filter(function (x) { return x !== text; })).slice(0, 3) }));
         window.alert("Sent. It stays Not verified until college staff check it.");
         closeApply();
         refresh();
@@ -466,36 +623,38 @@
   // Only what the open screen needs, all at once. Each part appears as it arrives.
   function refresh() {
     banner = "";
-    CORE.forEach(load);
-    if (tab === "marks") load("marks");
-    if (tab === "time") load("timetable");
+    var mine = generation;
+    Promise.all(CORE.map(load)).then(function () {
+      if (mine !== generation) return;
+      // Marks, timetable and the OD form load quietly, so their screens open with no wait.
+      load("marks");
+      load("timetable");
+      formMeta = null;
+      loadForm().catch(function () { /* the form screen retries and reports it */ });
+    });
   }
-
-  var fresh = {};
   function openTab(name) {
     tab = name;
     applying = false;
-    var extra = name === "marks" ? "marks" : name === "time" ? "timetable" : null;
-    if (extra && !fresh[extra]) { fresh[extra] = true; load(extra); }
-    draw();
+    render();
     window.scrollTo(0, 0);
   }
 
   // ---------- frame ----------
   var SCREENS = { home: home, od: od, marks: marks, time: time };
 
+  var pending = null;
   function draw() {
+    if (pending === null) pending = setTimeout(render, 16);
+  }
+  function render() {
+    clearTimeout(pending);
+    pending = null;
     if (!roll || applying) return;
     nav.hidden = false;
     var y = window.scrollY;
-    var typing = document.activeElement && document.activeElement.id === "extra" ? document.activeElement.value : null;
     main.textContent = "";
     SCREENS[tab]().forEach(function (n) { main.appendChild(n); });
-    if (tab === "home") main.appendChild(button("link", "Log out", logout));
-    if (typing !== null) {
-      var box = document.getElementById("extra");
-      if (box) { box.value = typing; box.dispatchEvent(new Event("input")); box.focus(); }
-    }
     window.scrollTo(0, y);
     TABS.forEach(function (t, i) {
       if (t[0] === tab) nav.children[i].setAttribute("aria-current", "page");
@@ -505,7 +664,8 @@
 
   function reset() {
     generation++;
-    roll = null; data = {}; errors = {}; busy = {}; fresh = {}; savedAt = null; banner = ""; openSubject = {};
+    roll = null; data = {}; errors = {}; busy = {}; savedAt = null; banner = ""; openSubject = {}; introDone = false;
+    formMeta = null; formRequest = null; filter = "all"; allDays = false;
     tab = "home"; applying = false;
   }
 
@@ -513,6 +673,7 @@
     if (!window.confirm("Log out and remove your saved login from this phone?")) return;
     reset();
     localStorage.removeItem(CACHE);
+    localStorage.removeItem(MEMORY);
     await window.Api.logout();
     loginScreen("");
   }
@@ -521,7 +682,10 @@
     reset();
     nav.hidden = true;
     main.textContent = "";
-    var form = h("form", "login", h("h1", null, "Attendance"), h("div", "soft", "Your college SIS login. It is saved only on this phone."));
+    var crest = h("img");
+    crest.src = "crest.png";
+    crest.alt = "PSG iTech crest";
+    var form = h("form", "login", crest, h("h1", null, "Attendance"), h("div", "soft", "Unofficial student app. Your SIS login is saved only on this phone."));
     var user = field(form, "Roll number", input("text"));
     user.autocomplete = "username"; user.autocapitalize = "characters";
     var pass = field(form, "Password", input("password"));
@@ -553,7 +717,12 @@
   }
 
   async function start() {
-    TABS.forEach(function (t) { nav.appendChild(button(null, t[1], function () { openTab(t[0]); })); });
+    TABS.forEach(function (t) {
+      var b = button(null, null, function () { openTab(t[0]); });
+      b.appendChild(icon(t[0]));
+      b.appendChild(document.createTextNode(t[1]));
+      nav.appendChild(b);
+    });
     var saved = await window.Api.saved();
     if (!saved) { loginScreen(""); return; }
     // Show the last copy at once, then fetch fresh numbers behind it.

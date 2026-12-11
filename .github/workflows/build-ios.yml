@@ -23,6 +23,16 @@ jobs:
           npx cap add ios
           npx cap sync ios
 
+      - name: Use the app icon and launch screen
+        run: |
+          ASSETS=ios/App/App/Assets.xcassets
+          test -f "$ASSETS/AppIcon.appiconset/AppIcon-512@2x.png"
+          cp native/icon-1024.png "$ASSETS/AppIcon.appiconset/AppIcon-512@2x.png"
+          for f in "$ASSETS"/Splash.imageset/*.png; do cp native/splash.png "$f"; done
+          # White status bar text over the indigo header
+          plutil -replace UIViewControllerBasedStatusBarAppearance -bool false ios/App/App/Info.plist
+          plutil -replace UIStatusBarStyle -string UIStatusBarStyleLightContent ios/App/App/Info.plist
+
       - name: Build unsigned archive
         run: |
           cd ios/App
